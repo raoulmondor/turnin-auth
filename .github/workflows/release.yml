@@ -1,15 +1,23 @@
 # Release Turnin Auth
 #
-# To publish a new version: bump "version" in extension/manifest.json
-# (e.g. 1.1), commit, push to main. That's it.
+# main is protected (changes only through pull requests). Work happens on
+# other branches (e.g. dev); nothing is released from them.
 #
-# On every push to main that touches extension/ (or via "Run workflow" in the
-# Actions tab), this workflow:
+# To publish a new version: bump "version" in extension/manifest.json on your
+# branch, open a pull request to main and merge it. That's it.
+# Note: version numbers already signed by Mozilla (even deleted releases) can't
+# be reused; always go higher.
+#
+# On every push to main that touches extension/ (i.e. a merged PR), or via
+# "Run workflow" in the Actions tab, this workflow:
 #   - reads the manifest version; if release vX.Y already exists it stops
 #     (so commits without a version bump don't release anything)
 #   - has Mozilla sign the extension (unlisted / self-distributed)
 #   - creates GitHub release vX.Y (and its tag) with the signed .xpi attached
-#   - adds the version to docs/updates.json on main
+#   - adds the version to docs/updates.json on main through its own small
+#     pull request, which it merges itself (main only accepts PRs). Requires
+#     Settings > Actions > General > "Allow GitHub Actions to create and
+#     approve pull requests".
 # Installed copies read docs/updates.json (the manifest's update_url) about
 # once a day and update themselves.
 #
@@ -28,6 +36,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: release
@@ -94,14 +103,17 @@ jobs:
             --title "Turnin Auth $VERSION" \
             --notes "Signed by Mozilla. Install: open this file in Firefox (or drag it into a Firefox window). Already installed copies update automatically."
 
-      - name: Add version to docs/updates.json
+      - name: Add version to docs/updates.json (via pull request)
         if: steps.version.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           LINK="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$XPI"
           HASH="sha256:$(sha256sum "dist/$XPI" | cut -d' ' -f1)"
+          BRANCH="updates-json/$VERSION"
           # Edit the newest updates.json on main, not the one from this commit.
           git fetch --depth=1 origin main
-          git checkout -B main origin/main
+          git checkout -B "$BRANCH" origin/main
           jq --arg id "$ADDON_ID" --arg v "$VERSION" --arg l "$LINK" --arg h "$HASH" \
             '.addons[$id].updates = ([.addons[$id].updates[]? | select(.version != $v)]
                                      + [{version: $v, update_link: $l, update_hash: $h}])' \
@@ -111,4 +123,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/updates.json
           git commit -m "updates.json: add $VERSION"
-          git push origin HEAD:main
+          git push --force origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "updates.json: add $VERSION" \
+            --body "Automatic: publishes release $TAG to installed copies."
+          gh pr merge "$BRANCH" --squash --delete-branch

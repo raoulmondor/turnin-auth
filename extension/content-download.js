@@ -194,7 +194,7 @@
           console.warn('[turnin-auth] not downloaded:', failed, result && result.failed);
           setLabel(btn, `${saved} fichiers, ${problems} échec(s)`, 'error');
         } else {
-          setLabel(btn, `✓ ${saved} fichiers dans ${folder}`);
+          setLabel(btn, `✓ ${saved} fichiers dans ${(result && result.folder) || folder}`);
         }
       } catch (err) {
         console.error('[turnin-auth] download all failed', err);

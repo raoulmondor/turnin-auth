@@ -101,12 +101,54 @@ async function saveOne(folder, file) {
 // Zips are extracted here (zip.js); everything else is saved as-is. If the
 // same path shows up twice (e.g. a PDF listed on its own and also inside the
 // zip), the first one wins.
+// Pick a folder name that doesn't exist yet in the download location, so a
+// second "Tout récupérer" never merges into (or overwrites) an earlier one.
+//
+// The downloads API can't check whether a folder exists, so: download an empty
+// probe FILE named exactly like the folder with conflictAction 'uniquify'.
+// Firefox checks the path on disk (folders included) and, if "232-labo6" is
+// taken, saves the probe as "232-labo6(1)" (then (2), ...). The name it ends
+// up with is free: delete the probe and use that name for the folder.
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function finishedItem(id, timeoutMs = 15000) {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const [item] = await browser.downloads.search({ id });
+    if (item && item.state !== 'in_progress') return item;
+    if (Date.now() > end) return item || null;
+    await sleep(50);
+  }
+}
+
+async function reserveFolder(folder) {
+  const url = URL.createObjectURL(new Blob([]));
+  try {
+    const id = await browser.downloads.download({ url, filename: folder, conflictAction: 'uniquify', saveAs: false });
+    const item = await finishedItem(id);
+    if (item && item.state === 'complete') {
+      try { await browser.downloads.removeFile(id); } catch (e) { console.warn('[turnin-auth] could not delete probe file', e); }
+    }
+    try { await browser.downloads.erase({ id }); } catch (_) { /* ignore */ }
+    if (!item || !item.filename) return folder;
+    // Folder names never contain dots, so drop any extension Firefox may add.
+    const base = item.filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, '');
+    return base && base.toLowerCase().startsWith(folder.toLowerCase()) ? base : folder;
+  } catch (e) {
+    console.warn('[turnin-auth] could not check for an existing folder; using', folder, e);
+    return folder;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function downloadFiles(sender, folder, items) {
   let host = '';
   try { host = new URL(sender.url).hostname; } catch (_) { /* ignore */ }
   if (host !== TURNIN_HOST || !Array.isArray(items)) return { saved: 0, failed: ['requête refusée'] };
 
   folder = safeSegment(String(folder || 'turnin').replace(/[\\/]/g, '-'));
+  folder = await reserveFolder(folder);
 
   const files = [];
   const seen = new Set();
@@ -132,7 +174,7 @@ async function downloadFiles(sender, folder, items) {
 
   const results = await Promise.all(files.map(f => saveOne(folder, f).then(ok => ok ? null : f.path)));
   const failed = results.filter(Boolean);
-  return { saved: files.length - failed.length, failed };
+  return { saved: files.length - failed.length, failed, folder };
 }
 
 browser.runtime.onMessage.addListener((msg, sender) => {
