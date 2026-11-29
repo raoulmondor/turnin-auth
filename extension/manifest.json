@@ -1,0 +1,86 @@
+{
+  "manifest_version": 3,
+  "name": "Turnin Auth",
+  "version": "1.0",
+  "description": "Keeps your turnin.dinf.usherbrooke.ca session alive, reorganizes your assignment list by urgency, adds a one-click 'download everything (unzipped)' menu item, and optionally keeps you signed in to UdeS.",
+  "permissions": [
+    "storage",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://turnin.dinf.usherbrooke.ca/*"
+  ],
+  "background": {
+    "scripts": [
+      "crypto.js",
+      "zip.js",
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Turnin Auth",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://turnin.dinf.usherbrooke.ca/*"
+      ],
+      "js": [
+        "content-reorganize.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://turnin.dinf.usherbrooke.ca/*"
+      ],
+      "js": [
+        "content-download.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://turnin.dinf.usherbrooke.ca/*"
+      ],
+      "js": [
+        "content-keepalive.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://authentification.usherbrooke.ca/*"
+      ],
+      "js": [
+        "content-auth.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "turnin-auth-udes@raoulmondor",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      },
+      "update_url": "https://raw.githubusercontent.com/raoulmondor/turnin-auth/main/docs/updates.json",
+      "strict_min_version": "140.0"
+    }
+  }
+}

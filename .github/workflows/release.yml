@@ -1,0 +1,99 @@
+# Release Turnin Auth
+#
+# To publish a new version:
+#   1. bump "version" in extension/manifest.json (e.g. 1.1) and commit to main
+#   2. git tag v1.1 && git push origin main v1.1
+#
+# This workflow then:
+#   - checks that the tag matches the manifest version
+#   - has Mozilla sign the extension (unlisted / self-distributed)
+#   - attaches the signed .xpi to a GitHub Release for that tag
+#   - adds the version to docs/updates.json on main
+# Installed copies read docs/updates.json (the manifest's update_url) about
+# once a day and update themselves.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions),
+# from https://addons.mozilla.org/developers/addon/api/key/ :
+#   AMO_JWT_ISSUER  - "JWT issuer"
+#   AMO_JWT_SECRET  - "JWT secret"
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check tag matches manifest version
+        run: |
+          VERSION=$(jq -r .version extension/manifest.json)
+          ADDON_ID=$(jq -r .browser_specific_settings.gecko.id extension/manifest.json)
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $VERSION (on main)"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "ADDON_ID=$ADDON_ID" >> "$GITHUB_ENV"
+          echo "XPI=turnin-auth-$VERSION.xpi" >> "$GITHUB_ENV"
+
+      - name: Lint
+        run: npx --yes web-ext@8 lint --source-dir extension --self-hosted
+
+      - name: Sign with Mozilla (unlisted)
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "::error::Missing AMO_JWT_ISSUER / AMO_JWT_SECRET repository secrets"
+            exit 1
+          fi
+          npx --yes web-ext@8 sign \
+            --channel=unlisted \
+            --source-dir extension \
+            --artifacts-dir dist \
+            --api-key "$AMO_JWT_ISSUER" \
+            --api-secret "$AMO_JWT_SECRET" \
+            --approval-timeout 1800000
+          mv dist/*.xpi "dist/$XPI"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/$XPI" \
+            --title "Turnin Auth $VERSION" \
+            --notes "Signed by Mozilla. Install: open this file in Firefox (or drag it into a Firefox window). Already installed copies update automatically."
+
+      - name: Add version to docs/updates.json
+        run: |
+          LINK="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$XPI"
+          HASH="sha256:$(sha256sum "dist/$XPI" | cut -d' ' -f1)"
+          jq --arg id "$ADDON_ID" --arg v "$VERSION" --arg l "$LINK" --arg h "$HASH" \
+            '.addons[$id].updates = ([.addons[$id].updates[]? | select(.version != $v)]
+                                     + [{version: $v, update_link: $l, update_hash: $h}])' \
+            docs/updates.json > updates.tmp
+          mv updates.tmp docs/updates.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/updates.json
+          git commit -m "updates.json: add $VERSION"
+          git push origin HEAD:main

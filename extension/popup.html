@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Turnin Auth</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <img class="mark" src="icons/icon-48.png" alt="">
+      <h1>Turnin Auth</h1>
+    </header>
+
+    <section class="row">
+      <div class="row-text">
+        <span class="row-title">Session active</span>
+        <span class="row-sub">Empêche la déconnexion après 29 min d'inactivité (onglet turnin ouvert)</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="keepAliveToggle">
+        <span class="slider"></span>
+      </label>
+    </section>
+
+    <div class="divider"></div>
+
+    <section class="row">
+      <div class="row-text">
+        <span class="row-title">Maintenir ma connexion</span>
+        <span class="row-sub">Coche la case de la page de connexion, et vous reconnecte si la session est perdue quand même</span>
+      </div>
+      <label class="switch">
+        <input type="checkbox" id="staySignedInToggle">
+        <span class="slider"></span>
+      </label>
+    </section>
+
+    <section id="credentials" class="credentials hidden">
+      <div id="failureNote" class="warning hidden">
+        La reconnexion automatique a été refusée. Elle est suspendue jusqu'à ce que vous corrigiez vos identifiants.
+      </div>
+      <div id="decryptNote" class="warning hidden">
+        Le mot de passe enregistré n'a pas pu être déchiffré. Veuillez le ressaisir.
+      </div>
+      <div class="field">
+        <label for="username">CIP ou courriel</label>
+        <input type="text" id="username" autocomplete="off" placeholder="abcd1234">
+      </div>
+      <div class="field">
+        <label for="password">Mot de passe</label>
+        <div class="password-wrap">
+          <input type="password" id="password" autocomplete="off" placeholder="••••••••">
+          <button type="button" id="togglePassword" class="ghost-btn" aria-label="Afficher le mot de passe">
+            <svg id="eyeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="hint">Facultatif : sans identifiants, seule la case native est cochée. Le mot de passe est chiffré (AES-256) dans votre navigateur et n'est envoyé qu'au formulaire de connexion officiel de l'UdeS.</p>
+      <div id="savedNote" class="saved-note hidden">Enregistré</div>
+    </section>
+
+    <footer>Turnin Auth · v1.0</footer>
+  </div>
+  <script src="crypto.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
