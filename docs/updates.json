@@ -6,6 +6,11 @@
           "version": "1.0",
           "update_link": "https://github.com/raoulmondor/turnin-auth/releases/download/v1.0/turnin-auth-1.0.xpi",
           "update_hash": "sha256:f14afcd5973edc03e8b60c647631ea5b983893cb8efd9a8e39d17c671f2e73de"
+        },
+        {
+          "version": "1.3",
+          "update_link": "https://github.com/raoulmondor/turnin-auth/releases/download/v1.3/turnin-auth-1.3.xpi",
+          "update_hash": "sha256:94d0c65aae6a4744294473f3b1c620f6404446ad8b1c2f9ed85d09798d3b7392"
         }
       ]
     }
