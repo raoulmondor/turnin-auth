@@ -1,13 +1,14 @@
 # Release Turnin Auth
 #
-# To publish a new version:
-#   1. bump "version" in extension/manifest.json (e.g. 1.1) and commit to main
-#   2. git tag v1.1 && git push origin main v1.1
+# To publish a new version: bump "version" in extension/manifest.json
+# (e.g. 1.1), commit, push to main. That's it.
 #
-# This workflow then:
-#   - checks that the tag matches the manifest version
+# On every push to main that touches extension/ (or via "Run workflow" in the
+# Actions tab), this workflow:
+#   - reads the manifest version; if release vX.Y already exists it stops
+#     (so commits without a version bump don't release anything)
 #   - has Mozilla sign the extension (unlisted / self-distributed)
-#   - attaches the signed .xpi to a GitHub Release for that tag
+#   - creates GitHub release vX.Y (and its tag) with the signed .xpi attached
 #   - adds the version to docs/updates.json on main
 # Installed copies read docs/updates.json (the manifest's update_url) about
 # once a day and update themselves.
@@ -21,7 +22,9 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['extension/**']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -35,29 +38,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Check tag matches manifest version
+      - name: Read version, skip if already released
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(jq -r .version extension/manifest.json)
           ADDON_ID=$(jq -r .browser_specific_settings.gecko.id extension/manifest.json)
-          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $VERSION (on main)"
-            exit 1
-          fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
           echo "ADDON_ID=$ADDON_ID" >> "$GITHUB_ENV"
           echo "XPI=turnin-auth-$VERSION.xpi" >> "$GITHUB_ENV"
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::v$VERSION is already released. Bump the version in extension/manifest.json to publish a new one."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Lint
+        if: steps.version.outputs.release == 'true'
         run: npx --yes web-ext@8 lint --source-dir extension --self-hosted
 
       - name: Sign with Mozilla (unlisted)
+        if: steps.version.outputs.release == 'true'
         env:
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -76,17 +85,23 @@ jobs:
           mv dist/*.xpi "dist/$XPI"
 
       - name: Create GitHub release
+        if: steps.version.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/$XPI" \
+          gh release create "$TAG" "dist/$XPI" \
+            --target "$GITHUB_SHA" \
             --title "Turnin Auth $VERSION" \
             --notes "Signed by Mozilla. Install: open this file in Firefox (or drag it into a Firefox window). Already installed copies update automatically."
 
       - name: Add version to docs/updates.json
+        if: steps.version.outputs.release == 'true'
         run: |
-          LINK="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$XPI"
+          LINK="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$XPI"
           HASH="sha256:$(sha256sum "dist/$XPI" | cut -d' ' -f1)"
+          # Edit the newest updates.json on main, not the one from this commit.
+          git fetch --depth=1 origin main
+          git checkout -B main origin/main
           jq --arg id "$ADDON_ID" --arg v "$VERSION" --arg l "$LINK" --arg h "$HASH" \
             '.addons[$id].updates = ([.addons[$id].updates[]? | select(.version != $v)]
                                      + [{version: $v, update_link: $l, update_hash: $h}])' \
