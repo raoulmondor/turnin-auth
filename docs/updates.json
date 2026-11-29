@@ -1,7 +1,13 @@
 {
   "addons": {
     "turnin-auth-udes@raoulmondor": {
-      "updates": []
+      "updates": [
+        {
+          "version": "1.0",
+          "update_link": "https://github.com/raoulmondor/turnin-auth/releases/download/v1.0/turnin-auth-1.0.xpi",
+          "update_hash": "sha256:f14afcd5973edc03e8b60c647631ea5b983893cb8efd9a8e39d17c671f2e73de"
+        }
+      ]
     }
   }
 }
