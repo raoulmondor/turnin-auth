@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Turnin Auth",
-  "version": "1.0",
+  "version": "1.3",
   "description": "Keeps your turnin.dinf.usherbrooke.ca session alive, reorganizes your assignment list by urgency, adds a one-click 'download everything (unzipped)' menu item, and optionally keeps you signed in to UdeS.",
   "permissions": [
     "storage",
