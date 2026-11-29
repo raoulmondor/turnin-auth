@@ -173,6 +173,7 @@
       // The whole card is a link to the submit page: don't follow it.
       e.preventDefault();
       e.stopPropagation();
+      console.log('[turnin-auth] Tout récupérer clicked:', folder, { busy });
       if (busy) return;
       busy = true;
       try {
@@ -186,8 +187,11 @@
           setLabel(btn, failed.length ? 'Échec — voir la console' : 'Aucun fichier disponible', 'error');
           return;
         }
+        console.log('[turnin-auth] fetched', items.map(i => `${i.name} (${i.data.length} B)`), 'failed:', failed);
         setLabel(btn, 'Enregistrement…', 'busy');
+        console.log('[turnin-auth] sending', items.length, 'item(s) to the background script');
         const result = await browser.runtime.sendMessage({ type: 'downloadFiles', folder, items });
+        console.log('[turnin-auth] background answered', result);
         const saved = (result && result.saved) || 0;
         const problems = failed.length + ((result && result.failed && result.failed.length) || 0);
         if (problems) {
@@ -208,8 +212,14 @@
     menu.insertBefore(btn, menu.firstElementChild);
   }
 
+  let announced = false;
   function scan() {
-    document.querySelectorAll(MENU_SELECTOR).forEach(addButton);
+    const menus = document.querySelectorAll(MENU_SELECTOR);
+    menus.forEach(addButton);
+    if (!announced && menus.length) {
+      announced = true;
+      console.log('[turnin-auth] Tout récupérer ready on', document.querySelectorAll('a.turnin-auth-dl').length, 'assignment(s)');
+    }
   }
 
   injectStyle();

@@ -111,6 +111,14 @@ async function saveOne(folder, file) {
 // up with is free: delete the probe and use that name for the folder.
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
+// Fail loudly instead of hanging forever if a downloads API call never settles.
+function withTimeout(promise, ms, what) {
+  return Promise.race([
+    promise,
+    sleep(ms).then(() => { throw new Error(`timed out after ${ms} ms: ${what}`); })
+  ]);
+}
+
 async function finishedItem(id, timeoutMs = 15000) {
   const end = Date.now() + timeoutMs;
   for (;;) {
@@ -122,18 +130,30 @@ async function finishedItem(id, timeoutMs = 15000) {
 }
 
 async function reserveFolder(folder) {
-  const url = URL.createObjectURL(new Blob([]));
+  const url = URL.createObjectURL(new Blob(['.']));
   try {
-    const id = await browser.downloads.download({ url, filename: folder, conflictAction: 'uniquify', saveAs: false });
+    console.log('[turnin-auth] folder check: probing', folder);
+    const id = await withTimeout(
+      browser.downloads.download({ url, filename: folder, conflictAction: 'uniquify', saveAs: false }),
+      10000, 'starting the probe download');
     const item = await finishedItem(id);
+    console.log('[turnin-auth] folder check: probe finished', item && { state: item.state, filename: item.filename, error: item.error });
     if (item && item.state === 'complete') {
-      try { await browser.downloads.removeFile(id); } catch (e) { console.warn('[turnin-auth] could not delete probe file', e); }
+      try { await withTimeout(browser.downloads.removeFile(id), 5000, 'deleting the probe'); }
+      catch (e) { console.warn('[turnin-auth] could not delete probe file', e); }
+    } else if (item && item.state === 'in_progress') {
+      try { await browser.downloads.cancel(id); } catch (_) { /* ignore */ }
     }
     try { await browser.downloads.erase({ id }); } catch (_) { /* ignore */ }
-    if (!item || !item.filename) return folder;
+    if (!item || item.state !== 'complete' || !item.filename) {
+      console.warn('[turnin-auth] folder check inconclusive; using', folder);
+      return folder;
+    }
     // Folder names never contain dots, so drop any extension Firefox may add.
     const base = item.filename.split(/[\\/]/).pop().replace(/\.[^.]*$/, '');
-    return base && base.toLowerCase().startsWith(folder.toLowerCase()) ? base : folder;
+    const chosen = base && base.toLowerCase().startsWith(folder.toLowerCase()) ? base : folder;
+    console.log('[turnin-auth] folder check: using', chosen);
+    return chosen;
   } catch (e) {
     console.warn('[turnin-auth] could not check for an existing folder; using', folder, e);
     return folder;
@@ -147,6 +167,7 @@ async function downloadFiles(sender, folder, items) {
   try { host = new URL(sender.url).hostname; } catch (_) { /* ignore */ }
   if (host !== TURNIN_HOST || !Array.isArray(items)) return { saved: 0, failed: ['requête refusée'] };
 
+  console.log('[turnin-auth] downloadFiles:', folder, items.length, 'item(s)');
   folder = safeSegment(String(folder || 'turnin').replace(/[\\/]/g, '-'));
   folder = await reserveFolder(folder);
 
@@ -174,6 +195,7 @@ async function downloadFiles(sender, folder, items) {
 
   const results = await Promise.all(files.map(f => saveOne(folder, f).then(ok => ok ? null : f.path)));
   const failed = results.filter(Boolean);
+  console.log('[turnin-auth] downloadFiles done:', { folder, saved: files.length - failed.length, failed });
   return { saved: files.length - failed.length, failed, folder };
 }
 
@@ -200,3 +222,5 @@ browser.runtime.onInstalled.addListener(async () => {
   }
   if (Object.keys(toSet).length) await browser.storage.local.set(toSet);
 });
+
+console.log('[turnin-auth] background script running, version', browser.runtime.getManifest().version);
