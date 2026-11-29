@@ -150,6 +150,12 @@
     if (cls) btn.classList.add(cls);
   }
 
+  // Click handlers per button. Clicks are caught once at the document level
+  // (see below) rather than on each button: each card is itself a link
+  // (<a>) containing the menu's links, and Firefox doesn't reliably deliver
+  // the click to a listener on an element nested inside another link.
+  const handlers = new WeakMap();
+
   function addButton(menu) {
     if (menu.hasAttribute(DONE_ATTR)) return;
     menu.setAttribute(DONE_ATTR, '1');
@@ -169,7 +175,7 @@
     btn.textContent = LABEL;
 
     let busy = false;
-    btn.addEventListener('click', async (e) => {
+    handlers.set(btn, async (e) => {
       // The whole card is a link to the submit page: don't follow it.
       e.preventDefault();
       e.stopPropagation();
@@ -207,7 +213,7 @@
         busy = false;
         setTimeout(() => { if (!busy) setLabel(btn, LABEL); }, 6000);
       }
-    }, true);
+    });
 
     menu.insertBefore(btn, menu.firstElementChild);
   }
@@ -221,6 +227,23 @@
       console.log('[turnin-auth] Tout récupérer ready on', document.querySelectorAll('a.turnin-auth-dl').length, 'assignment(s)');
     }
   }
+
+  function onDocumentClick(e) {
+    const target = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement);
+    if (!target) return;
+    const btn = target.closest('a.turnin-auth-dl');
+    if (btn && handlers.has(btn)) {
+      handlers.get(btn)(e);
+      return;
+    }
+    // Diagnostics: a click somewhere in an assignment menu that isn't ours.
+    if (target.closest('.dinf-dropdown-devoir-contenu')) {
+      console.log('[turnin-auth] click in menu on', target.tagName, target.className || '', JSON.stringify((target.textContent || '').trim().slice(0, 40)));
+    }
+  }
+
+  // Capture phase on window: runs before the page's own handlers.
+  window.addEventListener('click', onDocumentClick, true);
 
   injectStyle();
   scan();
