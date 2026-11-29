@@ -9,6 +9,12 @@
 //
 // It reuses the existing card elements (so their links/handlers keep
 // working) and only reads what's already in the page — no network calls.
+//
+// Timing: runs at document_end (as soon as the cards are parsed), not
+// document_idle (after the whole page and its CDN files have loaded, which
+// left the unsorted list visible for seconds). content-reorganize.css hides
+// the list until this script marks it done; the mark is always set, even if
+// sorting fails or finds nothing, so the list can never stay hidden.
 
 (function () {
     'use strict';
@@ -43,7 +49,17 @@
     function reorganize() {
         const container = document.querySelector('.turnin-contenu-travaux');
         if (!container || container.dataset.keepaliveReorganized === '1') return;
+        try {
+            sortInto(container);
+        } catch (e) {
+            console.error('[turnin-auth] could not reorganize the assignment list', e);
+        } finally {
+            // Reveals the list (see content-reorganize.css), sorted or not.
+            container.dataset.keepaliveReorganized = '1';
+        }
+    }
 
+    function sortInto(container) {
         const cards = [...container.querySelectorAll('.turnin-devoir')];
         if (cards.length === 0) return;
 
@@ -90,8 +106,6 @@
             section.items.forEach(item => ligne.appendChild(item.card));
             container.appendChild(ligne);
         }
-
-        container.dataset.keepaliveReorganized = '1';
     }
 
     reorganize();

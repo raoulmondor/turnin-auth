@@ -1,0 +1,6 @@
+/* Turnin Auth: keep the assignment list hidden until content-reorganize.js
+   has sorted it, so the unsorted order never flashes. The script always sets
+   the attribute (even on failure), which reveals the list. */
+.turnin-contenu-travaux:not([data-keepalive-reorganized]) {
+    visibility: hidden;
+}
